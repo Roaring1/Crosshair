@@ -500,11 +500,11 @@ fn restart_daemon(paths: &AppPaths) -> Result<(), String> {
                         stopped = true;
                         break;
                     }
-                    Err(error) => {
-                        return Err(format!(
-                            "Crosshair was asked to stop but its shutdown could not be confirmed: {error}"
-                        ));
-                    }
+                    // A daemon can reset an in-flight status connection while it is
+                    // completing an already-acknowledged quit. Keep polling within
+                    // the shutdown deadline; only a confirmed missing endpoint means
+                    // the old daemon is gone and it is safe to start a replacement.
+                    Err(_) => thread::sleep(Duration::from_millis(25)),
                 }
             }
             if !stopped {

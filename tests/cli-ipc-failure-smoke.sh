@@ -132,4 +132,82 @@ assert requests == ["hide", "status", "toggle"], requests
 print("PASS: no duplicate daemon startup/status polling was attempted after the unresponsive toggle")
 PY
 
+echo "[4] restart tolerates a transient connection reset while the daemon exits"
+# The earlier fake daemon is intentionally unresponsive; stop it before this
+# separate peer simulates an acknowledged quit followed by a reset status reply.
+kill "$FAKE_PID" 2>/dev/null || true
+wait "$FAKE_PID" 2>/dev/null || true
+FAKE_PID=""
+rm -f "$SOCKET"
+RESTART_REQUESTS="$ROOT/restart-requests.log"
+export RESTART_REQUESTS
+python3 - <<'PY' &
+import json
+import os
+import socket
+import struct
+from pathlib import Path
+
+path = os.environ["SOCKET"]
+server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+server.bind(path)
+os.chmod(path, 0o600)
+server.listen(4)
+
+def command_for(connection):
+    payload = bytearray()
+    while not payload.endswith(b"\n"):
+        chunk = connection.recv(4096)
+        if not chunk:
+            break
+        payload.extend(chunk)
+    return json.loads(payload.decode("utf-8"))["cmd"]
+
+def record(command):
+    with Path(os.environ["RESTART_REQUESTS"]).open("a", encoding="utf-8") as log:
+        log.write(command + "\n")
+        log.flush()
+
+connection, _ = server.accept()
+with connection:
+    command = command_for(connection)
+    assert command == "quit", command
+    record(command)
+    connection.sendall(b'{"ok":true}\n')
+
+connection, _ = server.accept()
+with connection:
+    command = command_for(connection)
+    assert command == "status", command
+    record(command)
+    # Reset the in-flight status channel to mimic the daemon exiting between
+    # the quit ACK and removal of its IPC socket.
+    connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+server.close()
+os.unlink(path)
+PY
+FAKE_PID=$!
+for _ in $(seq 1 100); do
+    [[ -S "$SOCKET" ]] && break
+    sleep 0.02
+done
+test -S "$SOCKET"
+set +e
+RESTART_OUTPUT="$("$BIN" --restart 2>&1)"
+RESTART_STATUS=$?
+set -e
+if [[ "$RESTART_STATUS" -ne 0 ]]; then
+    echo "--restart failed during a transient shutdown reset: $RESTART_OUTPUT" >&2
+    exit 1
+fi
+wait "$FAKE_PID"
+FAKE_PID=""
+python3 - "$RESTART_REQUESTS" <<'PY'
+import sys
+from pathlib import Path
+requests = Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
+assert requests == ["quit", "status"], requests
+print("PASS: restart retried transient status reset until the daemon socket disappeared")
+PY
+
 echo "PASS: CLI hide/status/toggle distinguish a stopped daemon from a live but unresponsive IPC endpoint."
