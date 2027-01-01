@@ -500,11 +500,11 @@ fn restart_daemon(paths: &AppPaths) -> Result<(), String> {
                         stopped = true;
                         break;
                     }
-                    Err(error) => {
-                        return Err(format!(
-                            "Crosshair was asked to stop but its shutdown could not be confirmed: {error}"
-                        ));
-                    }
+                    // A daemon can reset an in-flight status connection while it is
+                    // completing an already-acknowledged quit. Keep polling within
+                    // the shutdown deadline; only a confirmed missing endpoint means
+                    // the old daemon is gone and it is safe to start a replacement.
+                    Err(_) => thread::sleep(Duration::from_millis(25)),
                 }
             }
             if !stopped {
@@ -769,7 +769,7 @@ fn install() -> Result<(), String> {
         let settings_bytes = read_install_source(&settings)?;
         let app_entry = applications_entry_path()?;
         let app_icon = application_icon_path()?;
-        let app_exec = desktop_entry_exec(&target_cli, "")?;
+        let app_exec = desktop_entry_exec(&target_cli, "--config")?;
         let desktop = format!(
             "[Desktop Entry]\nType=Application\nName=Crosshair\nComment=Crosshair overlay and Settings\nIcon=crosshair\nExec={app_exec}\nTerminal=false\nCategories=Utility;\nStartupWMClass=crosshair\n"
         );
@@ -954,6 +954,16 @@ COMMANDS:
     print!("{help}");
 }
 
+#[cfg(target_os = "linux")]
+fn needs_wayland_display_recovery(args: &[String]) -> bool {
+    args.iter().any(|argument| {
+        matches!(
+            argument.as_str(),
+            "--doctor" | "--list-monitors" | "--daemon" | "--restart" | "--config"
+        )
+    })
+}
+
 fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
 
@@ -969,12 +979,7 @@ fn run() -> Result<(), String> {
     }
 
     #[cfg(target_os = "linux")]
-    if args.iter().any(|argument| {
-        matches!(
-            argument.as_str(),
-            "--doctor" | "--list-monitors" | "--daemon" | "--restart"
-        )
-    }) {
+    if needs_wayland_display_recovery(&args) {
         restore_wayland_display_environment()?;
     }
 
@@ -1225,6 +1230,20 @@ fn run() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::overlay_is_not_running;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn settings_command_requests_wayland_environment_recovery() {
+        use super::needs_wayland_display_recovery;
+
+        assert!(needs_wayland_display_recovery(&["--config".into()]));
+        assert!(needs_wayland_display_recovery(&["--doctor".into()]));
+        assert!(needs_wayland_display_recovery(&[
+            "--daemon".into(),
+            "--no-ui".into()
+        ]));
+        assert!(!needs_wayland_display_recovery(&["--help".into()]));
+    }
 
     #[cfg(target_os = "linux")]
     #[test]
