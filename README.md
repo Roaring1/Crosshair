@@ -43,6 +43,24 @@ The outputs are:
 
 The Linux build uses the native Wayland/X11 system libraries and Fontconfig. The CI workflow installs the corresponding development packages before compiling. The Windows x64 build is produced by the `windows-latest` CI job.
 
+### Build on Windows x64
+
+For a native Windows build, install Git, the Rust MSVC toolchain, and **Visual Studio 2022 Build Tools** with the **Desktop development with C++** workload (including the MSVC compiler and Windows SDK). Then run:
+
+```powershell
+git clone https://github.com/Roaring1/Crosshair.git
+cd Crosshair
+rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
+cargo +stable-x86_64-pc-windows-msvc build --locked --release --features settings-ui --bins
+```
+
+The executables are created at:
+
+- `target\\release\\crosshair.exe`
+- `target\\release\\crosshair-settings.exe`
+
+This compiles the application binaries only. For a ready-to-install package with the icon and PowerShell installer scripts, use the prebuilt ZIP below. No Python installation is needed for the native Rust Windows build.
+
 ## Linux install
 
 Run the installer from the build directory so it can find both sibling executables:
@@ -83,7 +101,9 @@ The Windows CI job builds the two native executables, exercises the per-user ins
 - `Uninstall-Crosshair.ps1`
 - `README-WINDOWS.txt`
 
-Download the `Crosshair-Windows-x64` artifact from a successful [main-branch Actions run](https://github.com/Roaring1/Crosshair/actions/workflows/checks.yml?query=branch%3Amain), extract it to a normal user-writable directory, then run this from PowerShell:
+Download the [latest Windows x64 package](https://github.com/Roaring1/Crosshair/releases/latest/download/Crosshair-Windows-x64.zip). The [SHA-256 checksum](https://github.com/Roaring1/Crosshair/releases/latest/download/Crosshair-Windows-x64.zip.sha256) is published alongside it. The package is published automatically after every successful `main` workflow run; publication waits for the complete Python, dependency-audit, Linux Rust, and Windows Rust test/build jobs to pass. To inspect the source commit and build notes, see the [latest release](https://github.com/Roaring1/Crosshair/releases/latest).
+
+Extract the ZIP to a normal user-writable directory, then run this from PowerShell:
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\Install-Crosshair.ps1
@@ -157,7 +177,7 @@ xvfb-run -a bash tests/settings-close-smoke.sh
 xvfb-run -a -s "-screen 0 1280x900x24" bash tests/settings-screenshots.sh
 ```
 
-The Linux job additionally captures eight Settings UI screenshots under an isolated Xvfb display, including General/Appearance navigation, color selection, expanded controls and scrolling. The Windows job runs native Rust tests, optimized builds and a PowerShell install/overlay/IPC/Settings/uninstall smoke test before packaging the x64 installer.
+The Linux job additionally captures eight Settings UI screenshots under an isolated Xvfb display, including General/Appearance navigation, color selection, expanded controls and scrolling. The Windows job runs native Rust tests, optimized builds and a PowerShell install/overlay/IPC/Settings/uninstall smoke test before packaging the x64 installer. After every Python, dependency-audit, Linux Rust and Windows Rust job passes on `main`, a separate least-privilege job publishes the tested ZIP and its SHA-256 checksum as the repository's latest Windows x64 release. Pull requests never publish releases.
 
 See [RUST-PORT-TESTING.md](RUST-PORT-TESTING.md) for the CI commands, isolated Wayland compositor smoke and screenshot coverage. See [RUST-PORT-STATUS.md](RUST-PORT-STATUS.md) for the current repository/deployment state and historical implementation record.
 
