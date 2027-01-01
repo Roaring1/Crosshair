@@ -62,14 +62,14 @@ use windows_sys::Win32::UI::Shell::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CS_HREDRAW, CS_VREDRAW, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
     DestroyMenu, DestroyWindow, DispatchMessageW, FindWindowW, GetCursorPos, GetMessageW,
-    HTTRANSPARENT, HWND_TOPMOST, IDI_APPLICATION, IMAGE_ICON, LR_DEFAULTSIZE, LR_LOADFROMFILE,
-    LoadIconW, LoadImageW, MA_NOACTIVATE, MF_STRING, MONITORINFOF_PRIMARY, MSG, PM_NOREMOVE,
-    KillTimer, PeekMessageW, PostMessageW, PostQuitMessage, PostThreadMessageW, RegisterClassW,
-    SetTimer, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
-    SetForegroundWindow, SetWindowPos, ShowWindow, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
+    HTTRANSPARENT, HWND_TOPMOST, IDI_APPLICATION, IMAGE_ICON, KillTimer, LR_DEFAULTSIZE,
+    LR_LOADFROMFILE, LoadIconW, LoadImageW, MA_NOACTIVATE, MF_STRING, MONITORINFOF_PRIMARY, MSG,
+    PeekMessageW, PM_NOREMOVE, PostMessageW, PostQuitMessage, PostThreadMessageW, RegisterClassW,
+    SetForegroundWindow, SetTimer, SetWindowPos, ShowWindow, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
     TranslateMessage, ULW_ALPHA, UnregisterClassW, UpdateLayeredWindow, WM_APP, WM_CLOSE, WM_DESTROY,
-    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_NCHITTEST, WM_NULL,
-    WM_QUIT, WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_NCHITTEST, WM_NULL, WM_QUIT,
+    WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
@@ -339,7 +339,12 @@ fn selected_monitors(config: &Config, monitors: &[Monitor]) -> Vec<Monitor> {
             .into_iter()
             .collect(),
         "active" => cursor_monitor_handle()
-            .and_then(|active| monitors.iter().find(|monitor| monitor.handle == active).cloned())
+            .and_then(|active| {
+                monitors
+                    .iter()
+                    .find(|monitor| monitor.handle == active)
+                    .cloned()
+            })
             .into_iter()
             .collect(),
         // A saved target that is not currently present must not silently move
@@ -405,23 +410,14 @@ fn sync_active_monitor_timer(
             // WM_TIMER to this thread's queue. The daemon already owns the
             // queue through GetMessageW; no helper process or polling thread
             // is needed.
-            let created = unsafe {
-                SetTimer(
-                    null_mut(),
-                    0,
-                    ACTIVE_MONITOR_POLL_INTERVAL_MS,
-                    None,
-                )
-            };
+            let created = unsafe { SetTimer(null_mut(), 0, ACTIVE_MONITOR_POLL_INTERVAL_MS, None) };
             if created == 0 {
                 return Err(last_error("Could not start active-monitor tracking"));
             }
             *timer_id = created;
             trace(
                 paths,
-                &format!(
-                    "active-monitor tracking enabled ({ACTIVE_MONITOR_POLL_INTERVAL_MS} ms)"
-                ),
+                &format!("active-monitor tracking enabled ({ACTIVE_MONITOR_POLL_INTERVAL_MS} ms)"),
             );
         }
     } else if *timer_id != 0 {
@@ -1879,7 +1875,10 @@ pub fn run(config: Config, paths: AppPaths) -> Result<(), String> {
             } else if let Err(error) =
                 sync_active_monitor_timer(&paths, &current, &mut active_monitor_timer_id)
             {
-                trace(&paths, &format!("active-monitor timer cleanup failed: {error}"));
+                trace(
+                    &paths,
+                    &format!("active-monitor timer cleanup failed: {error}"),
+                );
             }
         } else if message.message == WM_APP_REFRESH {
             let current = config
@@ -1989,12 +1988,7 @@ mod tests {
         assert!(!name[9..].contains('\\'));
     }
 
-    fn test_monitor(
-        handle: usize,
-        name: &str,
-        ordinal: u8,
-        primary: bool,
-    ) -> super::Monitor {
+    fn test_monitor(handle: usize, name: &str, ordinal: u8, primary: bool) -> super::Monitor {
         super::Monitor {
             handle: handle as _,
             rect: windows_sys::Win32::Foundation::RECT {
@@ -2070,8 +2064,14 @@ mod tests {
             monitor: 1usize as _,
             hwnd: std::ptr::null_mut(),
         }];
-        assert!(!super::active_monitor_needs_refresh(&windows, Some(1usize as _)));
-        assert!(super::active_monitor_needs_refresh(&windows, Some(2usize as _)));
+        assert!(!super::active_monitor_needs_refresh(
+            &windows,
+            Some(1usize as _)
+        ));
+        assert!(super::active_monitor_needs_refresh(
+            &windows,
+            Some(2usize as _)
+        ));
         assert!(super::active_monitor_needs_refresh(&windows, None));
         assert!(super::active_monitor_needs_refresh(&[], Some(1usize as _)));
         assert!(super::active_monitor_needs_refresh(&[], None));
@@ -2080,8 +2080,8 @@ mod tests {
     #[test]
     fn active_monitor_selection_uses_the_display_under_the_pointer() {
         let monitors = super::enumerate_monitors().expect("Windows must expose a display");
-        let pointer_monitor =
-            super::cursor_monitor_handle().expect("Windows must report the current pointer monitor");
+        let pointer_monitor = super::cursor_monitor_handle()
+            .expect("Windows must report the current pointer monitor");
         let config = Config {
             monitor_mode: "active".into(),
             ..Config::default()
@@ -2096,13 +2096,7 @@ mod tests {
     fn active_monitor_timer_is_only_installed_for_the_active_selection_mode() {
         let mut message = super::MSG::default();
         unsafe {
-            super::PeekMessageW(
-                &mut message,
-                std::ptr::null_mut(),
-                0,
-                0,
-                super::PM_NOREMOVE,
-            );
+            super::PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, super::PM_NOREMOVE);
         }
         let paths = AppPaths::discover().unwrap();
         let mut timer_id = 0;
@@ -2119,7 +2113,10 @@ mod tests {
         assert_ne!(timer_id, 0, "active-monitor mode must install a timer");
 
         super::sync_active_monitor_timer(&paths, &active, &mut timer_id).unwrap();
-        assert_ne!(timer_id, 0, "repeated refreshes must not create duplicate timers");
+        assert_ne!(
+            timer_id, 0,
+            "repeated refreshes must not create duplicate timers"
+        );
 
         super::sync_active_monitor_timer(&paths, &Config::default(), &mut timer_id).unwrap();
         assert_eq!(timer_id, 0, "leaving active mode must remove its timer");
