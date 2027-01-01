@@ -2078,6 +2078,21 @@ mod tests {
     }
 
     #[test]
+    fn active_monitor_selection_uses_the_display_under_the_pointer() {
+        let monitors = super::enumerate_monitors().expect("Windows must expose a display");
+        let pointer_monitor =
+            super::cursor_monitor_handle().expect("Windows must report the current pointer monitor");
+        let config = Config {
+            monitor_mode: "active".into(),
+            ..Config::default()
+        };
+
+        let selected = super::selected_monitors(&config, &monitors);
+        assert_eq!(selected.len(), 1);
+        assert_eq!(selected[0].handle, pointer_monitor);
+    }
+
+    #[test]
     fn active_monitor_timer_is_only_installed_for_the_active_selection_mode() {
         let mut message = super::MSG::default();
         unsafe {
