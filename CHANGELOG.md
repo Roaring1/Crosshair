@@ -1,5 +1,9 @@
 # Changelog
 
+## Dependency audit maintenance — 2026-12-31
+
+- **Updated:** the isolated Python 3.14 dependency-audit environment now pins `filelock==4.7.0`, replacing the earlier fixed 4.3.0 pin. The dependency-only pull request passed the full Python 3.10–3.14 matrix, Linux and Windows Rust suites/builds, and the `pip-audit` vulnerability scan before merge.
+
 ## Windows monitor selection reliability — 2026-12-31
 
 - **Fixed:** Windows no longer silently substitutes the primary monitor when a saved named display or monitor index is unavailable. Existing overlay windows are cleared until the selected target returns, matching the Linux backends and `--doctor` diagnostics.
