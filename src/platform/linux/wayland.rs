@@ -4,7 +4,7 @@ use crosshair_core::render::Raster;
 use crosshair_core::{APP_VERSION, AppPaths, Config};
 use smithay_client_toolkit::{
     compositor::{CompositorHandler, CompositorState},
-    delegate_compositor, delegate_layer, delegate_output, delegate_registry, delegate_shm,
+    delegate_dispatch2, delegate_registry,
     output::{OutputHandler, OutputState},
     registry::{ProvidesRegistryState, RegistryState},
     registry_handlers,
@@ -259,7 +259,8 @@ impl Runtime {
             layer.set_margin(layout.top, 0, 0, layout.left);
 
             // An empty input region keeps the overlay completely click-through.
-            let empty_region = self.compositor.wl_compositor().create_region(qh, ());
+            let compositor = self.compositor.wl_compositor();
+            let empty_region = compositor.create_region(qh, RegionData);
             layer.wl_surface().set_input_region(Some(&empty_region));
             layer.commit();
             empty_region.destroy();
@@ -469,20 +470,19 @@ impl ProvidesRegistryState for Runtime {
     registry_handlers![OutputState];
 }
 
-delegate_compositor!(Runtime);
-delegate_output!(Runtime);
-delegate_shm!(Runtime);
-delegate_layer!(Runtime);
 delegate_registry!(Runtime);
+delegate_dispatch2!(Runtime);
 
-impl wayland_client::Dispatch<wl_region::WlRegion, ()> for Runtime {
+struct RegionData;
+
+impl smithay_client_toolkit::dispatch2::Dispatch2<wl_region::WlRegion, Runtime> for RegionData {
     fn event(
-        _state: &mut Self,
+        &self,
+        _state: &mut Runtime,
         _proxy: &wl_region::WlRegion,
         _event: wl_region::Event,
-        _data: &(),
         _conn: &Connection,
-        _qh: &QueueHandle<Self>,
+        _qh: &QueueHandle<Runtime>,
     ) {
     }
 }
@@ -747,8 +747,8 @@ impl ProvidesRegistryState for OutputQuery {
     registry_handlers![OutputState];
 }
 
-delegate_output!(OutputQuery);
 delegate_registry!(OutputQuery);
+delegate_dispatch2!(OutputQuery);
 
 #[cfg(test)]
 mod output_selection_tests {
