@@ -1,6 +1,15 @@
 # Native Rust Crosshair status
 
-## Current project state — 2026-11-15
+## Current project state — 2026-12-31
+
+- Mainline baseline before this follow-up: `68a954c380265d85547c9dda0394bad440c4bf4a`, Cargo/package version `4.0.0`. GitHub Actions run [#261](https://github.com/Roaring1/Crosshair/actions/runs/53073882494) passed all nine jobs, including five Python versions, the dependency audit, Linux Rust, Windows native tests/build and the Windows installer/overlay/IPC/Settings/shutdown smoke.
+- The successful mainline run published [the latest Windows x64 release](https://github.com/Roaring1/Crosshair/releases/latest), containing `Crosshair-Windows-x64.zip` and its SHA-256 checksum. Release tag: `windows-build-261-1`.
+- The audit pin is now `filelock==4.3.0`; the current dependency audit passed. The previous 4.2.10 pin produced 30 advisories and is no longer used.
+- Follow-up branch `upgrade/windows-monitor-selection` fixes two Windows monitor-contract gaps: missing saved name/index targets no longer fall back to primary, and cursor-active mode now follows the pointer using a 400 ms message-queue timer only while the overlay is enabled and that mode is selected. Fixed-monitor and OFF states keep no periodic timer.
+- Windows-native regressions cover disconnected targets, out-of-range indexes, duplicate-name ordinals, active-pointer selection, change-only refresh decisions, and timer start/stop behavior. The same Python, dependency-audit, Linux Rust and Windows Rust workflow validates the follow-up before it can be merged.
+- Crosshair continues to prioritize its on-demand lifecycle. Permanent global-hotkey or per-game detection services are not being introduced as part of this maintenance pass; those would add a resident component while the app is otherwise OFF.
+
+## Historical project state checkpoint — 2026-11-15
 
 - GitHub Actions run [#228](https://github.com/Roaring1/Crosshair/actions/runs/43689893982) passed all eight jobs on `3e47cad`, validating the final deployment handoff. The feature-bearing [#227](https://github.com/Roaring1/Crosshair/actions/runs/43688834143) passed all eight jobs on `1a95973`, including cross-platform monitor-aware `--doctor`, Windows native tests and full installer/overlay/named-pipe/Settings/tray/shutdown smoke, Linux renderer parity, install/IPC/Settings lifecycle, eight Settings screenshots, all Python 3.10-3.14 jobs, and the Python 3.14 vulnerability audit. The preceding [#226](https://github.com/Roaring1/Crosshair/actions/runs/43688104452) passed the packaged Windows README correction and full workflow. The local Linux suite passed 62 Rust tests (33 core, 21 Linux/CLI, 8 Settings), the optimized build succeeded, and the built `--doctor` output was confirmed against the active KDE session.
 - Native Rust Crosshair `4.0.0` is the default implementation on `main`; PR #3 was merged as `825529eb8b4115ad98c05fada6f4de5391cb7318`. The Windows named-pipe response acknowledgement fix was added in `5b4e3dd` and formatted in `bd3605b`; `c01e95c` added the no-ack timeout regression. Commit `1a95973` adds cross-platform monitor-aware diagnostics to `--doctor` and regression coverage for missing named monitors and duplicate connector ordinals. Commit `3e47cad` records the deployment handoff; the current `main` head is `3e47cad`.
@@ -202,7 +211,7 @@ This repository currently maintains two distinct application implementations:
 | Repository posture | Retained for comparison and renderer parity | Active implementation, merged and deployed |
 | Integration | Preserved by the historical tag | PR [#3](https://github.com/Roaring1/Crosshair/pull/3) merged as `825529e` |
 
-The Cargo version is the app/package version. The repository currently distributes Windows builds through CI artifacts and has not published a signed installer or formal GitHub Release.
+The Cargo version is the app/package version. Main-branch CI publishes the tested Windows x64 ZIP and SHA-256 checksum as the repository's latest GitHub Release after the full validation matrix passes. This is a continuously updated archive/PowerShell installer, not a signed MSI/MSIX or a numbered stable release.
 
 ## Feature comparison
 
@@ -213,7 +222,7 @@ The Cargo version is the app/package version. The repository currently distribut
 | Settings | GTK3 settings | Slint Settings UI, live preview and profiles; color fields now include a 24-swatch picker plus custom HEX entry |
 | Appearance layout | Established GTK layout | Wider Appearance workspace, bounded viewport height, independent preview column and a scroll regression that expands Outline and checks movement |
 | Linux overlay | GTK / GTK Layer Shell on Wayland and X11 | Native Linux backends for Wayland and X11; compositor-specific behavior still requires a real KDE Wayland pass |
-| Monitor targeting | All, primary, active, index and connector name | All/primary/index/name on both platform paths; cursor-active selection is supported on the native Windows path, while the Wayland backend explicitly fails closed where cursor-active output cannot be queried |
+| Monitor targeting | All, primary, active, index and connector name | All/primary/index/name on Windows and X11; cursor-active follows the pointer with 400 ms sampling only in that mode. Missing saved name/index targets fail closed instead of falling back. Wayland explicitly reports cursor-active as unsupported where global pointer position cannot be queried |
 | IPC / CLI | Local Unix socket and CLI control | Bounded newline-framed local IPC on Linux; per-user named-pipe IPC in the Windows implementation |
 | Install lifecycle | Historical Linux install, optional autostart, uninstall and config retention | Linux and Windows per-user installers, Start Menu/desktop entries, optional login autostart and config-preserving uninstall are in `main` and deployed |
 | System tray | AppIndicator / GTK status icon fallback | Native Win32 notification-area controller in the Rust build; Linux tray remains intentionally unimplemented |
@@ -245,4 +254,4 @@ Local Rust formatting and MSVC-target checks were unavailable on the development
 
 The native Rust implementation is merged into `main` and installed on the target Windows 11 and Nobara machines. No additional manual validation is required before using the app or making routine fixes. Report any behavior that is wrong in the actual desktop/game environment and fix it on `main` with a focused regression where practical.
 
-A signed installer, formal GitHub Release, and open-source license are separate publication choices. They are intentionally not implied by the Cargo package version or by the downloadable CI artifact.
+A signed MSI/MSIX installer and open-source license remain separate publication choices. The latest GitHub Release is an automated Windows x64 build, not a declaration of a signed or formally versioned stable distribution.
