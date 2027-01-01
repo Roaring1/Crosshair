@@ -234,3 +234,51 @@ jobs:
           path: Crosshair-Windows-x64.zip
           if-no-files-found: error
           retention-days: 30
+
+  publish-windows-release:
+    name: Publish latest Windows x64 release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs:
+      - test
+      - dependency-audit
+      - rust
+      - rust-windows-compile
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
+      contents: write
+
+    steps:
+      - name: Download the tested Windows x64 package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "Crosshair-Windows-x64" --dir dist
+
+      - name: Generate SHA-256 checksum
+        run: |
+          test -s dist/Crosshair-Windows-x64.zip
+          sha256sum dist/Crosshair-Windows-x64.zip > dist/Crosshair-Windows-x64.zip.sha256
+
+      - name: Publish as the latest Windows x64 download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="windows-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          notes="Automated Windows x64 package built from main.
+
+          Source commit: ${GITHUB_SHA}
+          Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+
+          This is the latest continuously built main-branch package, not a numbered stable release. It is published only after the full Python, dependency-audit, Linux Rust, and Windows Rust jobs pass.
+
+          Extract Crosshair-Windows-x64.zip and run Install-Crosshair.ps1 from PowerShell. See README-WINDOWS.txt inside the package."
+          gh release create "$tag" \
+            dist/Crosshair-Windows-x64.zip \
+            dist/Crosshair-Windows-x64.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Latest Windows x64 build (${GITHUB_SHA::7})" \
+            --notes "$notes" \
+            --target "$GITHUB_SHA" \
+            --latest
+
