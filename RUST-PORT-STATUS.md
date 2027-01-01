@@ -1,6 +1,15 @@
 # Native Rust Crosshair status
 
-## Current project state — 2026-11-15
+## Current project state — 2026-12-31
+
+- Mainline baseline before this follow-up: `68a954c380265d85547c9dda0394bad440c4bf4a`, Cargo/package version `4.0.0`. GitHub Actions run [#261](https://github.com/Roaring1/Crosshair/actions/runs/53073882494) passed all nine jobs, including five Python versions, the dependency audit, Linux Rust, Windows native tests/build and the Windows installer/overlay/IPC/Settings/shutdown smoke.
+- The successful mainline run published [the latest Windows x64 release](https://github.com/Roaring1/Crosshair/releases/latest), containing `Crosshair-Windows-x64.zip` and its SHA-256 checksum. Release tag: `windows-build-261-1`.
+- The audit pin is now `filelock==4.3.0`; the current dependency audit passed. The previous 4.2.10 pin produced 30 advisories and is no longer used.
+- Follow-up branch `upgrade/windows-monitor-selection` fixes two Windows monitor-contract gaps: missing saved name/index targets no longer fall back to primary, and cursor-active mode now follows the pointer using a 400 ms message-queue timer only while the overlay is enabled and that mode is selected. Fixed-monitor and OFF states keep no periodic timer.
+- Windows-native regressions cover disconnected targets, out-of-range indexes, duplicate-name ordinals, active-pointer selection, change-only refresh decisions, and timer start/stop behavior. The same Python, dependency-audit, Linux Rust and Windows Rust workflow validates the follow-up before it can be merged.
+- Crosshair continues to prioritize its on-demand lifecycle. Permanent global-hotkey or per-game detection services are not being introduced as part of this maintenance pass; those would add a resident component while the app is otherwise OFF.
+
+## Historical project state checkpoint — 2026-11-15
 
 - GitHub Actions run [#228](https://github.com/Roaring1/Crosshair/actions/runs/43689893982) passed all eight jobs on `3e47cad`, validating the final deployment handoff. The feature-bearing [#227](https://github.com/Roaring1/Crosshair/actions/runs/43688834143) passed all eight jobs on `1a95973`, including cross-platform monitor-aware `--doctor`, Windows native tests and full installer/overlay/named-pipe/Settings/tray/shutdown smoke, Linux renderer parity, install/IPC/Settings lifecycle, eight Settings screenshots, all Python 3.10-3.14 jobs, and the Python 3.14 vulnerability audit. The preceding [#226](https://github.com/Roaring1/Crosshair/actions/runs/43688104452) passed the packaged Windows README correction and full workflow. The local Linux suite passed 62 Rust tests (33 core, 21 Linux/CLI, 8 Settings), the optimized build succeeded, and the built `--doctor` output was confirmed against the active KDE session.
 - Native Rust Crosshair `4.0.0` is the default implementation on `main`; PR #3 was merged as `825529eb8b4115ad98c05fada6f4de5391cb7318`. The Windows named-pipe response acknowledgement fix was added in `5b4e3dd` and formatted in `bd3605b`; `c01e95c` added the no-ack timeout regression. Commit `1a95973` adds cross-platform monitor-aware diagnostics to `--doctor` and regression coverage for missing named monitors and duplicate connector ordinals. Commit `3e47cad` records the deployment handoff; the current `main` head is `3e47cad`.
