@@ -56,8 +56,8 @@ cargo +stable-x86_64-pc-windows-msvc build --locked --release --features setting
 
 The executables are created at:
 
-- `target\release\\crosshair.exe`
-- `target\release\\crosshair-settings.exe`
+- `target\release\crosshair.exe`
+- `target\release\crosshair-settings.exe`
 
 This compiles the application binaries only. For a ready-to-install package with the icon and PowerShell installer scripts, use the prebuilt ZIP below. No Python installation is needed for the native Rust Windows build.
 
