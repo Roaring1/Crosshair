@@ -384,7 +384,14 @@ fn active_monitor_needs_refresh(
     windows: &[OverlayWindow],
     active_monitor: Option<HMONITOR>,
 ) -> bool {
-    windows.first().map(|window| window.monitor) != active_monitor
+    match (windows.first(), active_monitor) {
+        (Some(window), Some(active)) => window.monitor != active,
+        (Some(_), None) => true,
+        // Retry an empty active selection on the next timer tick. This lets a
+        // transient cursor-query/display-enumeration failure recover without
+        // waiting for an unrelated display-change or settings event.
+        (None, _) => true,
+    }
 }
 
 fn sync_active_monitor_timer(
@@ -2067,7 +2074,7 @@ mod tests {
         assert!(super::active_monitor_needs_refresh(&windows, Some(2usize as _)));
         assert!(super::active_monitor_needs_refresh(&windows, None));
         assert!(super::active_monitor_needs_refresh(&[], Some(1usize as _)));
-        assert!(!super::active_monitor_needs_refresh(&[], None));
+        assert!(super::active_monitor_needs_refresh(&[], None));
     }
 
     #[test]
