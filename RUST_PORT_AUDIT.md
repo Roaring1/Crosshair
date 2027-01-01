@@ -1,5 +1,18 @@
 # Rust recreation audit
 
+## Current mainline implementation checkpoint — 2026-12-31
+
+The historical sections below retain the Python baseline and the original migration audit. The current default implementation is the native Rust application on main, Cargo package version `4.0.0`, with native Windows, Linux X11 and Linux Wayland backends.
+
+- Current main: `77e4d022840144b7f74744229eba50f91997962d`. Full post-merge workflow [#295](https://github.com/Roaring1/Crosshair/actions/runs/53085335474) passed the Python 3.10–3.14 matrix, dependency vulnerability audit, Linux renderer/install/Settings/IPC lifecycle, Windows native installer/overlay/IPC/Settings/shutdown smoke, and Windows x64 release publication.
+- Current Wayland backend uses Smithay Client Toolkit 0.21.1 with `delegate_dispatch2!` and explicit region user data; global cursor-position querying remains unavailable to ordinary Wayland clients, so cursor-active selection is intentionally unsupported there.
+- Windows cursor-active selection uses a 400 ms thread-queue timer only while overlay-enabled active-monitor mode is selected. Missing saved monitor targets fail closed; transient cursor-query failure after a clear does not rebuild empty windows repeatedly.
+- The OFF state remains on-demand and does not add permanent global-hotkey or per-game detection workers. Windows fixed-monitor and OFF states install no polling timer.
+- Latest tested Windows x64 archive: [`windows-build-295-1`](https://github.com/Roaring1/Crosshair/releases/tag/windows-build-295-1), with ZIP and SHA-256 assets. The package is an archive/PowerShell per-user install, not a signed MSI/MSIX.
+- No local device install or configuration change was made during this repository-maintenance pass.
+
+## Historical audit baseline
+
 Audit baseline: a5ffb811a71d90889b15bf8e7537d937b5776d61
 Frozen refs: working-python, working-python-2026-10-31
 Implementation branch: rust-port
@@ -40,7 +53,7 @@ The machine was checked OFF before the baseline was frozen: crosshair --status r
 - One overlay on all outputs, primary output, cursor-active output, or one named output.
 - Specific-monitor identity is connector/model name plus an ordinal for duplicate display names; raw enumeration index is not trusted for this selection.
 - Monitor add/remove, geometry, workarea, scale, refresh rate and identity changes cause a coalesced rebuild.
-- Cursor-active output selection is supported on X11 and Windows. Both sample the pointer every 400 ms only while that optional mode is selected; X11 uses a timed event wait and Windows uses a thread-queue `WM_TIMER`. Fixed-monitor mode remains event-blocked without a polling timer. The current Wayland backend does not implement cursor-active selection because normal Wayland clients cannot query global pointer position. Wayland primary selection has no standard `wl_output` flag; the implementation uses the top-left-most output as a deterministic fallback. These are known backend limitations, not parity claims.
+- Cursor-active output selection is supported on X11 and Windows. Both sample the pointer every 400 ms only while that optional mode is selected; X11 uses a timed event wait and Windows uses a thread-queue `WM_TIMER`. Fixed-monitor mode remains event-blocked without a polling timer. Windows waits quietly when no pointer monitor can be resolved after the overlay has cleared, restoring only when a valid target returns. The current Wayland backend (SCTK 0.21.1) does not implement cursor-active selection because normal clients cannot query global pointer position. Wayland primary selection has no standard `wl_output` flag; the implementation uses the top-left-most output as a deterministic fallback. These are known backend limitations, not parity claims.
 - Wayland uses the overlay layer, keyboard interactivity NONE, top/left anchoring and a negative exclusive zone. A compositor without layer-shell must fail clearly rather than claim an ordinary window is equivalent.
 - X11 uses a transparent topmost utility-style window.
 - Overlay has an empty input region; pointer/touch pass through. It never activates or gets keyboard focus.

@@ -23,6 +23,7 @@ The Windows build includes an optional native notification-area controller. It i
 - Adjustable size, gap, thickness, color, opacity, outline, shadow and reference dot.
 - Monitor selection: all, primary, index and connector name; cursor-active selection follows the pointer on Windows and X11, sampling every 400 ms only while that mode is selected. Wayland reports this mode as unsupported because ordinary clients cannot query the global pointer.
 - Missing saved named-monitor and index targets fail closed: Crosshair clears the overlay instead of silently moving it to another display. The overlay returns when the selected target is available again.
+- In Windows cursor-active mode, a transient pointer-query failure does not cause repeated empty-window rebuilds once the overlay is cleared; the overlay is restored when a valid monitor target is available.
 - Live Settings preview, saved profiles and bounded configuration validation.
 - App Activity launch preference: App UI, System tray (Windows), or Command only. Explicit Settings and CLI actions remain available in every mode.
 - Strict on-demand lifecycle: no overlay daemon or Windows tray controller remains while disabled. Tray mode is available only while the overlay is enabled. Login autostart is an explicit opt-in.

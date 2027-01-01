@@ -1,5 +1,14 @@
 # Changelog
 
+## Cross-platform reliability and maintenance pass — 2026-12-31
+
+- **Fixed (Windows):** cursor-active selection follows the pointer with an opt-in 400 ms message-queue timer; missing saved monitor names/indexes no longer silently fall back to primary.
+- **Optimized (Windows):** after a transient pointer-query failure clears the overlay, the active-only timer waits without rebuilding empty windows each tick and restores on the next successful pointer query.
+- **Fixed (Linux):** the desktop app entry invokes `--config`; Wayland environment recovery also applies to that path; restart tolerates a transient IPC reset after acknowledged quit while still waiting for confirmed daemon exit.
+- **Upgraded (Wayland):** Smithay Client Toolkit 0.21.1 dispatch migration uses `delegate_dispatch2!` and explicit `RegionData`, retaining registry handling and click-through input-region semantics.
+- **Upgraded dependencies:** Ruff 0.17.8, windows-sys 0.101.0, x11rb 0.14.0, serde 1.0.230, serde_json 1.0.157, thiserror 2.0.27, calloop-wayland-source 0.4.2, libc 0.2.192, and audit-only filelock 4.7.0.
+- **Validated:** mainline workflow #295 passed Python 3.10–3.14, dependency audit, Linux Rust/renderer/install/Settings/IPC lifecycle, Windows native tests/build/installer smoke, and published Windows x64 ZIP/checksum as `windows-build-295-1`.
+
 ## Dependency audit maintenance — 2026-12-31
 
 - **Updated:** the isolated Python 3.14 dependency-audit environment now pins `filelock==4.7.0`, replacing the earlier fixed 4.3.0 pin. The dependency-only pull request passed the full Python 3.10–3.14 matrix, Linux and Windows Rust suites/builds, and the `pip-audit` vulnerability scan before merge.
