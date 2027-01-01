@@ -74,8 +74,7 @@ assert f'Exec="{escaped}" --daemon --no-ui' in content, content
 assert f'TryExec={executable.replace(chr(92), chr(92) * 2)}' in content, content
 assert "NoDisplay=true" in content
 app_content = app_entry.read_text(encoding="utf-8")
-assert f'Exec="{escaped}"' in app_content, app_content
-assert "--config" not in app_content, app_content
+assert f'Exec="{escaped}" --config' in app_content, app_content
 assert stat.S_IMODE(entry.parent.stat().st_mode) == 0o700
 assert stat.S_IMODE(entry.stat().st_mode) == 0o600
 assert stat.S_IMODE(executable_path.stat().st_mode) == 0o700
