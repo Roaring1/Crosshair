@@ -1,5 +1,12 @@
 # Changelog
 
+## Windows monitor selection reliability — 2026-12-31
+
+- **Fixed:** Windows no longer silently substitutes the primary monitor when a saved named display or monitor index is unavailable. Existing overlay windows are cleared until the selected target returns, matching the Linux backends and `--doctor` diagnostics.
+- **Fixed:** Windows `active` monitor mode now follows the display under the pointer instead of sampling only at startup or on unrelated refreshes.
+- **Optimized:** active-monitor sampling uses a 400 ms Win32 thread-queue timer only while that optional mode is selected. Fixed-monitor mode keeps its event-blocking message loop without a polling timer or helper thread.
+- **Tested:** Windows-native regressions cover missing named/index targets, duplicate-name ordinals, change-only refresh decisions, and active-mode timer start/stop behavior.
+
 ## Monitor diagnostics — 2026-11-15
 
 - **Added:** `crosshair --doctor` reports currently connected outputs and warns when the saved monitor name or index is unavailable. It never changes the selected output or silently falls back to another display.
