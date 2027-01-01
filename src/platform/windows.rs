@@ -64,12 +64,12 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     DestroyMenu, DestroyWindow, DispatchMessageW, FindWindowW, GetCursorPos, GetMessageW,
     HTTRANSPARENT, HWND_TOPMOST, IDI_APPLICATION, IMAGE_ICON, LR_DEFAULTSIZE, LR_LOADFROMFILE,
     LoadIconW, LoadImageW, MA_NOACTIVATE, MF_STRING, MONITORINFOF_PRIMARY, MSG, PM_NOREMOVE,
-    PeekMessageW, PostMessageW, PostQuitMessage, PostThreadMessageW, RegisterClassW,
-    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetForegroundWindow,
-    SetWindowPos, ShowWindow, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage,
-    ULW_ALPHA, UnregisterClassW, UpdateLayeredWindow, WM_APP, WM_CLOSE, WM_DESTROY,
+    KillTimer, PeekMessageW, PostMessageW, PostQuitMessage, PostThreadMessageW, RegisterClassW,
+    SetTimer, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
+    SetForegroundWindow, SetWindowPos, ShowWindow, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
+    TranslateMessage, ULW_ALPHA, UnregisterClassW, UpdateLayeredWindow, WM_APP, WM_CLOSE, WM_DESTROY,
     WM_DISPLAYCHANGE, WM_DPICHANGED, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_NCHITTEST, WM_NULL,
-    WM_QUIT, WM_RBUTTONUP, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WM_QUIT, WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
@@ -81,6 +81,9 @@ unsafe extern "system" {
 const WM_APP_REFRESH: u32 = WM_APP + 17;
 const PIPE_BUFFER_BYTES: u32 = 64 * 1024;
 const PIPE_CONNECT_TIMEOUT_MS: u32 = 1000;
+// Match X11's opt-in active-monitor sampling interval. Fixed-monitor mode
+// installs no timer and continues to block in GetMessageW while idle.
+const ACTIVE_MONITOR_POLL_INTERVAL_MS: u32 = 400;
 const CLASS_NAME: &str = "CrosshairRustOverlayWindow";
 const OVERLAY_EX_STYLE: u32 =
     WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
@@ -316,72 +319,54 @@ pub fn remove_autostart() -> Result<bool, String> {
     }
 }
 
+fn cursor_monitor_handle() -> Option<HMONITOR> {
+    let mut point = POINT::default();
+    if unsafe { GetCursorPos(&mut point) } == 0 {
+        return None;
+    }
+    let monitor = unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST) };
+    (!monitor.is_null()).then_some(monitor)
+}
+
 fn selected_monitors(config: &Config, monitors: &[Monitor]) -> Vec<Monitor> {
     match config.monitor_mode.as_str() {
         "all" => monitors.to_vec(),
-        "primary" => vec![
-            monitors
-                .iter()
-                .find(|monitor| monitor.primary)
-                .cloned()
-                .unwrap_or_else(|| monitors[0].clone()),
-        ],
-        "active" => {
-            let mut point = POINT::default();
-            let active = if unsafe { GetCursorPos(&mut point) } != 0 {
-                unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST) }
-            } else {
-                null_mut()
-            };
-            vec![
-                monitors
-                    .iter()
-                    .find(|monitor| monitor.handle == active)
-                    .cloned()
-                    .unwrap_or_else(|| {
-                        monitors
-                            .iter()
-                            .find(|monitor| monitor.primary)
-                            .cloned()
-                            .unwrap_or_else(|| monitors[0].clone())
-                    }),
-            ]
-        }
-        "index" => vec![
-            monitors
-                .get(config.monitor_index as usize)
-                .cloned()
-                .unwrap_or_else(|| {
-                    monitors
-                        .iter()
-                        .find(|monitor| monitor.primary)
-                        .cloned()
-                        .unwrap_or_else(|| monitors[0].clone())
-                }),
-        ],
-        "name" if !config.monitor_name.is_empty() => vec![
-            monitors
-                .iter()
-                .find(|monitor| {
-                    monitor.name == config.monitor_name
-                        && monitor.ordinal == config.monitor_name_ordinal
-                })
-                .cloned()
-                .unwrap_or_else(|| {
-                    monitors
-                        .iter()
-                        .find(|monitor| monitor.primary)
-                        .cloned()
-                        .unwrap_or_else(|| monitors[0].clone())
-                }),
-        ],
-        _ => vec![
-            monitors
-                .iter()
-                .find(|monitor| monitor.primary)
-                .cloned()
-                .unwrap_or_else(|| monitors[0].clone()),
-        ],
+        "primary" => monitors
+            .iter()
+            .find(|monitor| monitor.primary)
+            .or_else(|| monitors.first())
+            .cloned()
+            .into_iter()
+            .collect(),
+        "active" => cursor_monitor_handle()
+            .and_then(|active| monitors.iter().find(|monitor| monitor.handle == active).cloned())
+            .into_iter()
+            .collect(),
+        // A saved target that is not currently present must not silently move
+        // the overlay to a different screen. An empty selection deliberately
+        // clears old windows; WM_DISPLAYCHANGE or a later active-mode sample
+        // will retry when the target becomes available.
+        "index" => monitors
+            .get(config.monitor_index as usize)
+            .cloned()
+            .into_iter()
+            .collect(),
+        "name" => monitors
+            .iter()
+            .find(|monitor| {
+                monitor.name == config.monitor_name
+                    && monitor.ordinal == config.monitor_name_ordinal
+            })
+            .cloned()
+            .into_iter()
+            .collect(),
+        _ => monitors
+            .iter()
+            .find(|monitor| monitor.primary)
+            .or_else(|| monitors.first())
+            .cloned()
+            .into_iter()
+            .collect(),
     }
 }
 
@@ -393,6 +378,53 @@ fn window_dpi(hwnd: HWND) -> u32 {
 struct OverlayWindow {
     monitor: HMONITOR,
     hwnd: HWND,
+}
+
+fn active_monitor_needs_refresh(
+    windows: &[OverlayWindow],
+    active_monitor: Option<HMONITOR>,
+) -> bool {
+    windows.first().map(|window| window.monitor) != active_monitor
+}
+
+fn sync_active_monitor_timer(
+    paths: &AppPaths,
+    config: &Config,
+    timer_id: &mut usize,
+) -> Result<(), String> {
+    if config.monitor_mode == "active" {
+        if *timer_id == 0 {
+            // With a NULL HWND and ID 0, Windows allocates an ID and posts
+            // WM_TIMER to this thread's queue. The daemon already owns the
+            // queue through GetMessageW; no helper process or polling thread
+            // is needed.
+            let created = unsafe {
+                SetTimer(
+                    null_mut(),
+                    0,
+                    ACTIVE_MONITOR_POLL_INTERVAL_MS,
+                    None,
+                )
+            };
+            if created == 0 {
+                return Err(last_error("Could not start active-monitor tracking"));
+            }
+            *timer_id = created;
+            trace(
+                paths,
+                &format!(
+                    "active-monitor tracking enabled ({ACTIVE_MONITOR_POLL_INTERVAL_MS} ms)"
+                ),
+            );
+        }
+    } else if *timer_id != 0 {
+        if unsafe { KillTimer(null_mut(), *timer_id) } == 0 {
+            return Err(last_error("Could not stop active-monitor tracking"));
+        }
+        trace(paths, "active-monitor tracking disabled");
+        *timer_id = 0;
+    }
+    Ok(())
 }
 
 fn centered_window_origin(
@@ -589,6 +621,12 @@ fn refresh_windows(
         paths,
         &format!("overlay refresh: {} displays selected", selected.len()),
     );
+    if selected.is_empty() {
+        trace(
+            paths,
+            "overlay refresh: saved monitor target is unavailable; clearing existing overlay windows",
+        );
+    }
     let previous = std::mem::take(windows);
     let mut next: Vec<OverlayWindow> = Vec::with_capacity(selected.len());
 
@@ -1746,6 +1784,18 @@ pub fn run(config: Config, paths: AppPaths) -> Result<(), String> {
         ),
     );
 
+    let mut active_monitor_timer_id = 0usize;
+    if let Err(error) =
+        sync_active_monitor_timer(&paths, &initial_config, &mut active_monitor_timer_id)
+    {
+        for window in windows.drain(..) {
+            unsafe { DestroyWindow(window.hwnd) };
+        }
+        MAIN_THREAD_ID.store(0, Ordering::Release);
+        unsafe { UnregisterClassW(class_name.as_ptr(), instance) };
+        return Err(error);
+    }
+
     trace(&paths, "daemon startup: creating named pipe");
     let pipe = match create_pipe_server(&pipe_name(), true) {
         Ok(pipe) => pipe,
@@ -1802,14 +1852,38 @@ pub fn run(config: Config, paths: AppPaths) -> Result<(), String> {
             );
             break;
         }
-        if message.message == WM_APP_REFRESH {
+        if message.message == WM_TIMER
+            && active_monitor_timer_id != 0
+            && message.wParam == active_monitor_timer_id
+        {
             let current = config
                 .lock()
                 .map_err(|_| "Configuration lock poisoned")?
                 .clone();
-            if let Err(error) =
-                refresh_windows(&paths, &current, &mut windows, &class_name, instance)
+            if current.monitor_mode == "active" {
+                if active_monitor_needs_refresh(&windows, cursor_monitor_handle())
+                    && unsafe { PostThreadMessageW(main_thread, WM_APP_REFRESH, 0, 0) } == 0
+                {
+                    trace(
+                        &paths,
+                        &last_error("Could not queue active-monitor overlay refresh"),
+                    );
+                }
+            } else if let Err(error) =
+                sync_active_monitor_timer(&paths, &current, &mut active_monitor_timer_id)
             {
+                trace(&paths, &format!("active-monitor timer cleanup failed: {error}"));
+            }
+        } else if message.message == WM_APP_REFRESH {
+            let current = config
+                .lock()
+                .map_err(|_| "Configuration lock poisoned")?
+                .clone();
+            let timer_error =
+                sync_active_monitor_timer(&paths, &current, &mut active_monitor_timer_id).err();
+            let refresh_error =
+                refresh_windows(&paths, &current, &mut windows, &class_name, instance).err();
+            if let Some(error) = timer_error.or(refresh_error) {
                 eprintln!("Crosshair Windows overlay refresh failed: {error}");
                 trace(
                     &paths,
@@ -1834,6 +1908,15 @@ pub fn run(config: Config, paths: AppPaths) -> Result<(), String> {
     }
 
     running.store(false, Ordering::Release);
+    if active_monitor_timer_id != 0 {
+        if unsafe { KillTimer(null_mut(), active_monitor_timer_id) } == 0 {
+            trace(
+                &paths,
+                &last_error("Could not remove active-monitor timer during shutdown"),
+            );
+        }
+        active_monitor_timer_id = 0;
+    }
     MAIN_THREAD_ID.store(0, Ordering::Release);
     for window in windows.drain(..) {
         unsafe { DestroyWindow(window.hwnd) };
@@ -1897,6 +1980,126 @@ mod tests {
         let name = String::from_utf16(&first[..first.len() - 1]).unwrap();
         assert!(name.starts_with(r"\\.\pipe\crosshair-"));
         assert!(!name[9..].contains('\\'));
+    }
+
+    fn test_monitor(
+        handle: usize,
+        name: &str,
+        ordinal: u8,
+        primary: bool,
+    ) -> super::Monitor {
+        super::Monitor {
+            handle: handle as _,
+            rect: windows_sys::Win32::Foundation::RECT {
+                left: 0,
+                top: 0,
+                right: 1920,
+                bottom: 1080,
+            },
+            primary,
+            name: name.into(),
+            ordinal,
+        }
+    }
+
+    #[test]
+    fn named_monitor_selection_fails_closed_when_saved_target_is_disconnected() {
+        let monitors = [
+            test_monitor(1, "DISPLAY-A", 0, true),
+            test_monitor(2, "DISPLAY-B", 0, false),
+        ];
+        let config = Config {
+            monitor_mode: "name".into(),
+            monitor_name: "DISPLAY-C".into(),
+            monitor_name_ordinal: 0,
+            ..Config::default()
+        };
+
+        assert!(
+            super::selected_monitors(&config, &monitors).is_empty(),
+            "a missing saved monitor must not silently target the primary display"
+        );
+    }
+
+    #[test]
+    fn numeric_monitor_selection_fails_closed_when_saved_index_is_out_of_range() {
+        let monitors = [
+            test_monitor(1, "DISPLAY-A", 0, true),
+            test_monitor(2, "DISPLAY-B", 0, false),
+        ];
+        let config = Config {
+            monitor_mode: "index".into(),
+            monitor_index: 2,
+            ..Config::default()
+        };
+
+        assert!(
+            super::selected_monitors(&config, &monitors).is_empty(),
+            "an unavailable saved index must not silently target another display"
+        );
+    }
+
+    #[test]
+    fn named_monitor_selection_preserves_duplicate_name_ordinal() {
+        let monitors = [
+            test_monitor(1, "DISPLAY-A", 0, true),
+            test_monitor(2, "DISPLAY-A", 1, false),
+        ];
+        let config = Config {
+            monitor_mode: "name".into(),
+            monitor_name: "DISPLAY-A".into(),
+            monitor_name_ordinal: 1,
+            ..Config::default()
+        };
+
+        let selected = super::selected_monitors(&config, &monitors);
+        assert_eq!(selected.len(), 1);
+        assert_eq!(selected[0].handle, monitors[1].handle);
+    }
+
+    #[test]
+    fn active_monitor_refreshes_only_when_the_pointer_target_changes() {
+        let windows = [super::OverlayWindow {
+            monitor: 1usize as _,
+            hwnd: std::ptr::null_mut(),
+        }];
+        assert!(!super::active_monitor_needs_refresh(&windows, Some(1usize as _)));
+        assert!(super::active_monitor_needs_refresh(&windows, Some(2usize as _)));
+        assert!(super::active_monitor_needs_refresh(&windows, None));
+        assert!(super::active_monitor_needs_refresh(&[], Some(1usize as _)));
+        assert!(!super::active_monitor_needs_refresh(&[], None));
+    }
+
+    #[test]
+    fn active_monitor_timer_is_only_installed_for_the_active_selection_mode() {
+        let mut message = super::MSG::default();
+        unsafe {
+            super::PeekMessageW(
+                &mut message,
+                std::ptr::null_mut(),
+                0,
+                0,
+                super::PM_NOREMOVE,
+            );
+        }
+        let paths = AppPaths::discover().unwrap();
+        let mut timer_id = 0;
+
+        super::sync_active_monitor_timer(&paths, &Config::default(), &mut timer_id).unwrap();
+        assert_eq!(timer_id, 0, "fixed-monitor mode must not install a timer");
+
+        let active = Config {
+            monitor_mode: "active".into(),
+            ..Config::default()
+        };
+        super::sync_active_monitor_timer(&paths, &active, &mut timer_id).unwrap();
+        assert_ne!(timer_id, 0, "active-monitor mode must install a timer");
+
+        super::sync_active_monitor_timer(&paths, &active, &mut timer_id).unwrap();
+        assert_ne!(timer_id, 0, "repeated refreshes must not create duplicate timers");
+
+        super::sync_active_monitor_timer(&paths, &Config::default(), &mut timer_id).unwrap();
+        assert_eq!(timer_id, 0, "leaving active mode must remove its timer");
     }
 
     #[test]
