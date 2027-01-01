@@ -393,10 +393,12 @@ fn active_monitor_needs_refresh(
     match (windows.first(), active_monitor) {
         (Some(window), Some(active)) => window.monitor != active,
         (Some(_), None) => true,
-        // Retry an empty active selection on the next timer tick. This lets a
-        // transient cursor-query/display-enumeration failure recover without
-        // waiting for an unrelated display-change or settings event.
-        (None, _) => true,
+        // If the query is temporarily unavailable and no window remains,
+        // keep sampling without rebuilding empty windows every timer tick.
+        // The first successful query returns Some(active) and triggers a
+        // rebuild, so recovery does not depend on an unrelated display event.
+        (None, Some(_)) => true,
+        (None, None) => false,
     }
 }
 
@@ -2075,7 +2077,10 @@ mod tests {
         ));
         assert!(super::active_monitor_needs_refresh(&windows, None));
         assert!(super::active_monitor_needs_refresh(&[], Some(1usize as _)));
-        assert!(super::active_monitor_needs_refresh(&[], None));
+        assert!(
+            !super::active_monitor_needs_refresh(&[], None),
+            "an empty selection with no pointer target must not rebuild every timer tick"
+        );
     }
 
     #[test]
