@@ -399,7 +399,7 @@ fn sync_active_monitor_timer(
     config: &Config,
     timer_id: &mut usize,
 ) -> Result<(), String> {
-    if config.monitor_mode == "active" {
+    if config.enabled && config.monitor_mode == "active" {
         if *timer_id == 0 {
             // With a NULL HWND and ID 0, Windows allocates an ID and posts
             // WM_TIMER to this thread's queue. The daemon already owns the
@@ -2111,6 +2111,7 @@ mod tests {
         assert_eq!(timer_id, 0, "fixed-monitor mode must not install a timer");
 
         let active = Config {
+            enabled: true,
             monitor_mode: "active".into(),
             ..Config::default()
         };
